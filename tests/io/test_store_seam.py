@@ -38,3 +38,14 @@ def test_parquet_points_from_a_memory_store_raise(full_sdata, tmp_path):
     store = _memory_store_of(full_sdata, tmp_path / "a.zarr")
     with pytest.raises(ValueError, match="Parquet element needs a local store"):
         read_zarr(store, selection=("points",))
+
+
+def test_raster_from_a_memory_store_has_no_backing_files_and_overwrites_a_path(full_sdata, tmp_path):
+    from spatialdata import get_dask_backing_files
+
+    store = _memory_store_of(full_sdata, tmp_path / "a.zarr")
+    got = read_zarr(store, selection=("images",))
+    assert get_dask_backing_files(got) == []
+    full_sdata.write(tmp_path / "b.zarr")
+    got.write(tmp_path / "b.zarr", overwrite=True)
+    assert set(read_zarr(tmp_path / "b.zarr").images) == set(full_sdata.images)

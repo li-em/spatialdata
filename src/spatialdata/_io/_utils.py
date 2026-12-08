@@ -360,9 +360,9 @@ def _search_for_backing_files_recursively(subgraph: Any, files: list[str]) -> No
                 if name.startswith("original-from-zarr"):
                     # LocalStore.store does not have an attribute path, but we keep it like this for backward compat.
                     path = getattr(v.store, "path", None) or getattr(v.store, "root", None)
-                    if path is None:
-                        raise TypeError(f"Cannot determine the path backing a store of type {type(v.store).__name__}.")
-                    files.append(str(UPath(path).resolve()))
+                    # A store that is not local has no backing file.
+                    if path is not None:
+                        files.append(str(UPath(path).resolve()))
                 elif name.startswith("read-parquet") or name.startswith("read_parquet"):
                     # Here v is a read_parquet task with arguments and the only value is a dictionary.
                     if "piece" in v.args[0]:
