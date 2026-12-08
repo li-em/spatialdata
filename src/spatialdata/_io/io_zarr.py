@@ -13,6 +13,7 @@ from geopandas import GeoDataFrame
 from ome_zarr.format import Format
 from pyarrow import ArrowInvalid
 from upath import UPath
+from zarr.abc.store import Store
 from zarr.errors import ArrayNotFoundError
 from zarr.storage import LocalStore
 
@@ -131,7 +132,7 @@ def get_raster_format_for_read(
 
 
 def read_zarr(
-    store: str | Path | UPath | zarr.Group,
+    store: str | Path | UPath | zarr.Group | Store,
     selection: None | tuple[str] = None,
     on_bad_files: Literal[BadFileHandleMethod.ERROR, BadFileHandleMethod.WARN] = BadFileHandleMethod.ERROR,
 ) -> SpatialData:
@@ -146,7 +147,7 @@ def read_zarr(
     Parameters
     ----------
     store
-        Path, URL, or zarr.Group to the zarr store (on-disk or remote).
+        Path, URL, zarr.Group or zarr store. Parquet elements need a local store.
 
     selection
         List of elements to read from the zarr store (images, labels, points, shapes, tables). If None, all elements are
@@ -187,9 +188,6 @@ def read_zarr(
             UserWarning,
             stacklevel=2,
         )
-    root_store = root_group.store
-    if not isinstance(root_store, LocalStore):
-        raise TypeError(f"Reading a SpatialData object requires a local zarr store, got {type(root_store).__name__}.")
 
     images: dict[str, Raster_T] = {}
     labels: dict[str, Raster_T] = {}
@@ -253,11 +251,7 @@ def read_zarr(
         tables=tables,
         attrs=attrs,
     )
-    if not isinstance(resolved_store, LocalStore):
-        raise TypeError(
-            f"Reading a SpatialData object requires a local zarr store, got {type(resolved_store).__name__}."
-        )
-    sdata.path = resolved_store.root
+    sdata.path = resolved_store.root if isinstance(resolved_store, LocalStore) else None
     return sdata
 
 

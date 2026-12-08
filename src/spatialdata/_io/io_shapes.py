@@ -58,9 +58,7 @@ def _read_shapes(
     elif isinstance(shape_format, ShapesFormatV02 | ShapesFormatV03):
         element_store = group.store_path.store
         if not isinstance(element_store, LocalStore):
-            raise TypeError(
-                f"Reading a shapes element requires a local zarr store, got {type(element_store).__name__}."
-            )
+            raise ValueError(f"Parquet element needs a local store, got {type(element_store).__name__}.")
         store_root = element_store.root
         path = Path(store_root) / group.path / "shapes.parquet"
         geo_df = read_parquet(path)

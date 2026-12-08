@@ -32,7 +32,7 @@ def _read_points(
 
     element_store = group.store_path.store
     if not isinstance(element_store, LocalStore):
-        raise TypeError(f"Reading a points element requires a local zarr store, got {type(element_store).__name__}.")
+        raise ValueError(f"Parquet element needs a local store, got {type(element_store).__name__}.")
     store_root = element_store.root
     path = store_root / group.path / "points.parquet"
     # cache on remote file needed for parquet reader to work
