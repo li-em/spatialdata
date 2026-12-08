@@ -40,6 +40,24 @@ def test_parquet_points_from_a_memory_store_raise(full_sdata, tmp_path):
         read_zarr(store, selection=("points",))
 
 
+@pytest.mark.parametrize("form", ["store", "group", "upath"])
+def test_tables_read_from_an_fsspec_store(full_sdata, tmp_path, form):
+    fsspec = pytest.importorskip("fsspec")
+    upath = pytest.importorskip("upath")
+    url = "memory://store-seam/a.zarr"
+    full_sdata.write(tmp_path / "a.zarr")
+    try:
+        _copy_keys(tmp_path / "a.zarr", zarr.storage.FsspecStore.from_url(url))
+        store = zarr.storage.FsspecStore.from_url(url, read_only=True)
+        source = {"store": store, "group": zarr.open_group(store, mode="r"), "upath": upath.UPath(url)}[form]
+        got = read_zarr(source, selection=("tables",))
+        assert_spatial_data_objects_are_identical(
+            got, full_sdata.subset([*full_sdata.tables], include_orphan_tables=True)
+        )
+    finally:
+        fsspec.filesystem("memory").rm("/store-seam", recursive=True)
+
+
 def test_raster_from_a_memory_store_has_no_backing_files_and_overwrites_a_path(full_sdata, tmp_path):
     from spatialdata import get_dask_backing_files
 

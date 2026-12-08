@@ -524,13 +524,13 @@ def _resolve_zarr_store(path: str | Path | UPath | zarr.storage.StoreLike | zarr
         if isinstance(path.store, FsspecStore):
             # if the store within the zarr.Group is an FSStore, return it
             # but extend the path of the store with that of the zarr.Group
-            return FsspecStore(path.store.path + "/" + path.path, **{**kwargs, "fs": path.store.fs})
+            return FsspecStore(**{**kwargs, "fs": path.store.fs, "path": path.store.path + "/" + path.path})
         raise ValueError(f"Unsupported store type or zarr.Group: {type(path.store)}")
     if isinstance(path, Store):
         return path
     if isinstance(path, UPath):
         # if input is a remote UPath, map it to an FSStore
-        return FsspecStore(path.path, **{**kwargs, "fs": path.fs})
+        return FsspecStore.from_upath(path, **kwargs)
     raise TypeError(f"Unsupported type: {type(path)}")
 
 
