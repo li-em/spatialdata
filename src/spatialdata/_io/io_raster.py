@@ -18,6 +18,7 @@ from ome_zarr.writer import write_labels as write_labels_ngff
 from ome_zarr.writer import write_multiscale as write_multiscale_ngff
 from ome_zarr.writer import write_multiscale_labels as write_multiscale_labels_ngff
 from xarray import DataArray, DataTree
+from zarr.storage import LocalStore
 
 from spatialdata._io._utils import (
     _get_transformations_from_ngff_dict,
@@ -166,13 +167,17 @@ def _prepare_storage_options(
 
 
 def _read_multiscale(
-    store: str | Path, raster_type: Literal["image", "labels"], reader_format: Format
+    group: zarr.Group, raster_type: Literal["image", "labels"], reader_format: Format
 ) -> DataArray | DataTree:
-    assert isinstance(store, str | Path)
     assert raster_type in ["image", "labels"]
 
     nodes: list[Node] = []
-    image_loc = ZarrLocation(store, fmt=reader_format)
+    # A local element gets a store rooted at its directory, so that the Dask graph records the element path.
+    store = group.store_path.store
+    location = (
+        LocalStore(Path(store.root) / group.path, read_only=True) if isinstance(store, LocalStore) else group.store_path
+    )
+    image_loc = ZarrLocation(location, fmt=reader_format)
     if exists := image_loc.exists():
         image_reader = Reader(image_loc)()
         image_nodes = list(image_reader)

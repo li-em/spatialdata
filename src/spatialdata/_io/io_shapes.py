@@ -34,45 +34,42 @@ from spatialdata.transformations._utils import (
 
 
 def _read_shapes(
-    store: str | Path,
+    group: zarr.Group,
 ) -> GeoDataFrame:
-    """Read shapes from a zarr store."""
-    f = zarr.open(Path(store), mode="r")  # Path avoids zarr v3 URL-parsing special chars (e.g. #) in names
-    if not isinstance(f, zarr.Group):
-        raise TypeError(f"Expected a zarr group holding a shapes element, got {type(f).__name__}.")
-    version = _parse_version(f, expect_attrs_key=True)
+    """Read shapes from a zarr group."""
+    version = _parse_version(group, expect_attrs_key=True)
     assert version is not None
     shape_format = ShapesFormats[version]
 
     if isinstance(shape_format, ShapesFormatV01):
-        coords = np.array(f["coords"])
-        index = np.array(f["Index"])
-        typ = shape_format.attrs_from_dict(f.attrs.asdict())
+        coords = np.array(group["coords"])
+        index = np.array(group["Index"])
+        typ = shape_format.attrs_from_dict(group.attrs.asdict())
         if typ.name == "POINT":
-            radius = np.array(f["radius"])
+            radius = np.array(group["radius"])
             geometry = from_ragged_array(typ, coords)
             geo_df = GeoDataFrame({"geometry": geometry, "radius": radius}, index=index)
         else:
-            offsets_keys = [k for k in f if k.startswith("offset")]
+            offsets_keys = [k for k in group if k.startswith("offset")]
             offsets_keys = natsorted(offsets_keys)
-            offsets = tuple(np.array(f[k]).flatten() for k in offsets_keys)
+            offsets = tuple(np.array(group[k]).flatten() for k in offsets_keys)
             geometry = from_ragged_array(typ, coords, offsets)
             geo_df = GeoDataFrame({"geometry": geometry}, index=index)
     elif isinstance(shape_format, ShapesFormatV02 | ShapesFormatV03):
-        element_store = f.store_path.store
+        element_store = group.store_path.store
         if not isinstance(element_store, LocalStore):
             raise TypeError(
                 f"Reading a shapes element requires a local zarr store, got {type(element_store).__name__}."
             )
         store_root = element_store.root
-        path = Path(store_root) / f.path / "shapes.parquet"
+        path = Path(store_root) / group.path / "shapes.parquet"
         geo_df = read_parquet(path)
     else:
         raise ValueError(
             f"Unsupported shapes format {shape_format} from version {version}. Please update the spatialdata library."
         )
 
-    ngff_transformations = f.attrs.asdict()["coordinateTransformations"]
+    ngff_transformations = group.attrs.asdict()["coordinateTransformations"]
     if not isinstance(ngff_transformations, list):
         raise TypeError(f"Expected coordinateTransformations to be a list, got {type(ngff_transformations).__name__}.")
     transformations = _get_transformations_from_ngff_dict(ngff_transformations)

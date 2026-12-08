@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import warnings
 from collections.abc import Callable
 from json import JSONDecodeError
@@ -33,7 +32,6 @@ from spatialdata._types import JSONValue, Raster_T
 
 def _read_zarr_group_spatialdata_element(
     root_group: zarr.Group,
-    root_store_path: Path,
     sdata_version: Literal["0.1", "0.2"],
     selector: set[str],
     read_func: Callable[..., Any],
@@ -63,7 +61,6 @@ def _read_zarr_group_spatialdata_element(
                     raise TypeError(
                         f"Expected a zarr group holding the element {subgroup_name!r}, got {type(elem_group).__name__}."
                     )
-                elem_group_path = os.path.join(root_store_path, elem_group.path)
                 with handle_read_errors(
                     on_bad_files,
                     location=f"{group.path}/{subgroup_name}",
@@ -79,12 +76,14 @@ def _read_zarr_group_spatialdata_element(
                     if element_type in ["image", "labels"]:
                         reader_format = get_raster_format_for_read(elem_group, sdata_version)
                         element = read_func(
-                            elem_group_path,
+                            elem_group,
                             element_type,
                             reader_format,
                         )
                     elif element_type in ["shapes", "points", "tables"]:
-                        element = read_func(elem_group_path)
+                        # A child of the consolidated root does not read its own zarr.json. Open it again.
+                        elem_group = zarr.open_group(elem_group.store_path, mode="r", use_consolidated=False)
+                        element = read_func(elem_group)
                     else:
                         raise ValueError(f"Unknown element type {element_type}")
                     element_container[subgroup_name] = element
@@ -191,7 +190,6 @@ def read_zarr(
     root_store = root_group.store
     if not isinstance(root_store, LocalStore):
         raise TypeError(f"Reading a SpatialData object requires a local zarr store, got {type(root_store).__name__}.")
-    root_store_path = root_store.root
 
     images: dict[str, Raster_T] = {}
     labels: dict[str, Raster_T] = {}
@@ -225,7 +223,6 @@ def read_zarr(
     ) in group_readers.items():
         _read_zarr_group_spatialdata_element(
             root_group=root_group,
-            root_store_path=root_store_path,
             sdata_version=sdata_version,
             selector=selector,
             read_func=read_func,

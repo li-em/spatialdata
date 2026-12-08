@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import warnings
-from pathlib import Path
 from typing import Any
 
 import zarr
@@ -24,34 +23,30 @@ from spatialdata.transformations._utils import (
 
 
 def _read_points(
-    store: str | Path,
+    group: zarr.Group,
 ) -> DaskDataFrame:
-    """Read points from a zarr store."""
-    f = zarr.open(Path(store), mode="r")  # Path avoids zarr v3 URL-parsing special chars (e.g. #) in names
-    if not isinstance(f, zarr.Group):
-        raise TypeError(f"Expected a zarr group holding a points element, got {type(f).__name__}.")
-
-    version = _parse_version(f, expect_attrs_key=True)
+    """Read points from a zarr group."""
+    version = _parse_version(group, expect_attrs_key=True)
     assert version is not None
     points_format = PointsFormats[version]
 
-    element_store = f.store_path.store
+    element_store = group.store_path.store
     if not isinstance(element_store, LocalStore):
         raise TypeError(f"Reading a points element requires a local zarr store, got {type(element_store).__name__}.")
     store_root = element_store.root
-    path = store_root / f.path / "points.parquet"
+    path = store_root / group.path / "points.parquet"
     # cache on remote file needed for parquet reader to work
     # TODO: allow reading in the metadata without caching all the data
     points = read_parquet("simplecache::" + str(path) if str(path).startswith("http") else path)
     assert isinstance(points, DaskDataFrame)
 
-    ngff_transformations = f.attrs.asdict()["coordinateTransformations"]
+    ngff_transformations = group.attrs.asdict()["coordinateTransformations"]
     if not isinstance(ngff_transformations, list):
         raise TypeError(f"Expected coordinateTransformations to be a list, got {type(ngff_transformations).__name__}.")
     transformations = _get_transformations_from_ngff_dict(ngff_transformations)
     _set_transformations(points, transformations)
 
-    attrs = points_format.attrs_from_dict(f.attrs.asdict())
+    attrs = points_format.attrs_from_dict(group.attrs.asdict())
     if len(attrs):
         points.attrs["spatialdata_attrs"] = attrs
     return points
